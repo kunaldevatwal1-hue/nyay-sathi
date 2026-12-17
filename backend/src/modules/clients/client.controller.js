@@ -27,25 +27,24 @@ export async function getClientsbyId(req,res){
 
         if(result.rows.length === 0){
             return res.status(404).json({
-                message: "Client dosent exist"
+                message: "Client does not exist"
             });
         }
 
-        res.status(200).json(result.rows);
+        res.status(200).json(result.rows[0]);
     }
     catch(error){
         console.log(error.message);
 
         res.status(500).json({
-            message: "Client not exist"
+            message: "Failed to retrieve client"
         });
 
     }
 }
-
 export async function postClients(req,res){
     try{
-        const {name, phone, village, address} = req.body;
+        const {name, phone, village, address} = req.body || {};
 
         if (typeof name != "string" || !name.trim()){
             return res.status(400).json({
@@ -53,24 +52,46 @@ export async function postClients(req,res){
             });
         }
 
+        if (phone !== undefined && phone !== null && phone !== "") {
+            if (typeof phone !== "string" && typeof phone !== "number") {
+                return res.status(400).json({
+                    message: "Phone must be a string or number"
+                });
+            }
+            const phoneString = String(phone).trim();
+            if (!/^\d{10}$/.test(phoneString)) {
+                return res.status(400).json({
+                    message: "Phone must be exactly 10 digits"
+                });
+            }
+        }
+
+        for (const [field, value] of Object.entries({ phone, village, address })) {
+            if (value !== undefined && value !== null && typeof value !== "string" && field !== "phone") {
+                return res.status(400).json({
+                    message: `${field.charAt(0).toUpperCase()}${field.slice(1)} must be a string`
+                });
+            }
+        }
+
         const result = await pool.query(
             `insert into clients
             (name, phone, village, address)
             values ($1,$2,$3,$4)
             returning *`,
-            [name, phone, village, address]
+            [name.trim(), phone === undefined || phone === null || String(phone).trim() === "" ? null : String(phone).trim(), village ?? null, address ?? null]
             
         );
 
-        res.status(201).json({
-            message: "client created succefully",
+        return res.status(201).json({
+            message: "Client created successfully",
             clients: result.rows[0]
-        })
+        });
     }
     catch(error){
         console.log(error.message)
 
-        res.status(500).json({
+        return res.status(500).json({
             message: "Failed to create client"
         });
     }
@@ -78,12 +99,26 @@ export async function postClients(req,res){
 export async function updateClient(req,res){
     try{
         const {id} = req.params;
-        console.log("it is here", id);
-        const {name, phone, village, address} = req.body;
-         console.log("it is here", name);
+        const {name, phone, village, address} = req.body || {};
 
-
-       
+        if (name !== undefined && (typeof name !== "string" || !name.trim())) {
+            return res.status(400).json({ message: "Name cannot be blank" });
+        }
+        if (phone !== undefined && phone !== null && phone !== "") {
+            if (typeof phone !== "string" && typeof phone !== "number") {
+                return res.status(400).json({ message: "Phone must be a string or number" });
+            }
+            if (!/^\d{10}$/.test(String(phone).trim())) {
+                return res.status(400).json({ message: "Phone must be exactly 10 digits" });
+            }
+        }
+        for (const field of ["village", "address"]) {
+            if (req.body[field] !== undefined && req.body[field] !== null && typeof req.body[field] !== "string") {
+                return res.status(400).json({
+                    message: `${field.charAt(0).toUpperCase()}${field.slice(1)} must be a string`
+                });
+            }
+        }
 
         const result = await pool.query(
                 `UPDATE clients
@@ -93,20 +128,24 @@ export async function updateClient(req,res){
                 address = COALESCE($4, address)
                 WHERE id = $5
                  RETURNING *`,
-                [name, phone, village, address, id]
+                [name === undefined ? null : name.trim(), phone === undefined || phone === null || String(phone).trim() === "" ? null : String(phone).trim(), village, address, id]
 
         );
 
-        res.status(201).json({
-            message: "client updated succefully",
+        if (result.rows.length === 0) {
+            return res.status(404).json({ message: "Client does not exist" });
+        }
+
+        return res.status(200).json({
+            message: "Client updated successfully",
             client: result.rows[0]
-        })
+        });
     }
     catch(error){
         console.log(error.message)
 
-        res.status(500).json({
-            message: "Failed to create client"
+        return res.status(500).json({
+            message: "Failed to update client"
         });
     }
 }
