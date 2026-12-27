@@ -1,0 +1,18 @@
+CREATE TABLE lawyers (
+    id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    email VARCHAR(100) NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE clients (
+    id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    lawyer_id INTEGER NOT NULL REFERENCES lawyers(id),
+    name VARCHAR(100) NOT NULL,
+    phone VARCHAR(10) NOT NULL CHECK (phone ~ '^[0-9]{10}$'),
+    village VARCHAR(100),
+    district VARCHAR(100),
+    address TEXT,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);

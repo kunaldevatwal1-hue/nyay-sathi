@@ -1,0 +1,54 @@
+{
+  "info":{"name":"Nyay Sathi Complete API","schema":"https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},
+  "variable":[{"key":"baseUrl","value":"http://localhost:3000"},{"key":"token","value":""},{"key":"clientId","value":""},{"key":"caseId","value":""},{"key":"hearingId","value":""},{"key":"orderId","value":""}],
+  "item":[
+    {"name":"1. Authentication","item":[
+      {"name":"Register","request":{"method":"POST","header":[{"key":"Content-Type","value":"application/json"}],"url":"{{baseUrl}}/api/auth/register","body":{"mode":"raw","raw":"{\"name\":\"Test Lawyer\",\"email\":\"test@example.test\",\"password\":\"StrongPass123\",\"phone\":\"9876543210\"}"}}},
+      {"name":"Login","event":[{"listen":"test","script":{"exec":["const body=pm.response.json();","if (body.token) { pm.collectionVariables.set('token', body.token); pm.environment.set('token', body.token); }","pm.test('login succeeds',()=>pm.response.to.have.status(200));"]}}],"request":{"method":"POST","header":[{"key":"Content-Type","value":"application/json"}],"url":"{{baseUrl}}/api/auth/login","body":{"mode":"raw","raw":"{\"email\":\"test@example.test\",\"password\":\"StrongPass123\"}"}}},
+      {"name":"Profile","request":{"method":"GET","header":[{"key":"Authorization","value":"Bearer {{token}}"}],"url":"{{baseUrl}}/api/auth/me"}}
+    ]},
+    {"name":"2. Clients","item":[
+      {"name":"Create client","event":[{"listen":"test","script":{"exec":["const body=pm.response.json();","if (body.id) { pm.collectionVariables.set('clientId', body.id); pm.environment.set('clientId', body.id); }"]}}],"request":{"method":"POST","header":[{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],"url":"{{baseUrl}}/api/clients","body":{"mode":"raw","raw":"{\"name\":\"Asha Rao\",\"phone\":\"9876543210\",\"village\":\"Raipur\"}"}}},
+      {"name":"List clients","request":{"method":"GET","header":[{"key":"Authorization","value":"Bearer {{token}}"}],"url":"{{baseUrl}}/api/clients?search=Asha&page=1&limit=10"}},
+      {"name":"Get client","request":{"method":"GET","header":[{"key":"Authorization","value":"Bearer {{token}}"}],"url":"{{baseUrl}}/api/clients/{{clientId}}"}},
+      {"name":"Update client","request":{"method":"PATCH","header":[{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],"url":"{{baseUrl}}/api/clients/{{clientId}}","body":{"mode":"raw","raw":"{\"name\":\"Asha Rao Updated\"}"}}},
+      {"name":"Delete client","request":{"method":"DELETE","header":[{"key":"Authorization","value":"Bearer {{token}}"}],"url":"{{baseUrl}}/api/clients/{{clientId}}"}}
+    ]},
+    {"name":"3. Cases","item":[
+      {"name":"Create case","event":[{"listen":"test","script":{"exec":["const body=pm.response.json();","if (body.id) { pm.collectionVariables.set('caseId', body.id); pm.environment.set('caseId', body.id); }"]}}],"request":{"method":"POST","header":[{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],"url":"{{baseUrl}}/api/cases","body":{"mode":"raw","raw":"{\"case_number\":\"CS-1\",\"court_name\":\"District Court\",\"cnr_number\":\"ABCDEFGH12345678\"}"}}},
+      {"name":"List cases","request":{"method":"GET","header":[{"key":"Authorization","value":"Bearer {{token}}"}],"url":"{{baseUrl}}/api/cases?page=1&limit=20"}},
+      {"name":"Associate client","request":{"method":"POST","header":[{"key":"Authorization","value":"Bearer {{token}}"}],"url":"{{baseUrl}}/api/cases/{{caseId}}/clients/{{clientId}}"}},
+      {"name":"Add party","request":{"method":"POST","header":[{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],"url":"{{baseUrl}}/api/cases/{{caseId}}/parties","body":{"mode":"raw","raw":"{\"party_name\":\"Asha Rao\",\"party_type\":\"petitioner\",\"client_id\":{{clientId}}}"} }}
+    ]},
+    {"name":"4. Hearings","item":[
+      {"name":"Create hearing","event":[{"listen":"test","script":{"exec":["const body=pm.response.json();","if (body.id) { pm.collectionVariables.set('hearingId', body.id); pm.environment.set('hearingId', body.id); }"]}}],"request":{"method":"POST","header":[{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],"url":"{{baseUrl}}/api/cases/{{caseId}}/hearings","body":{"mode":"raw","raw":"{\"hearing_date\":\"2026-05-15\",\"status\":\"scheduled\",\"case_stage\":\"Arguments\"}"}}},
+      {"name":"Complete and schedule next","request":{"method":"PATCH","header":[{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],"url":"{{baseUrl}}/api/cases/{{caseId}}/hearings/{{hearingId}}","body":{"mode":"raw","raw":"{\"status\":\"completed\",\"proceedings\":\"Arguments heard\",\"case_stage\":\"Evidence\",\"next_hearing_date\":\"2026-06-05\",\"lawyer_notes\":\"Bring witnesses\"}"}}},
+      {"name":"History","request":{"method":"GET","header":[{"key":"Authorization","value":"Bearer {{token}}"}],"url":"{{baseUrl}}/api/cases/{{caseId}}/hearings"}},
+      {"name":"Upcoming","request":{"method":"GET","header":[{"key":"Authorization","value":"Bearer {{token}}"}],"url":"{{baseUrl}}/api/hearings/upcoming"}}
+    ]},
+    {"name":"5. Orders","item":[
+      {"name":"Create order","event":[{"listen":"test","script":{"exec":["const body=pm.response.json();","if (body.id) { pm.collectionVariables.set('orderId', body.id); pm.environment.set('orderId', body.id); }"]}}],"request":{"method":"POST","header":[{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],"url":"{{baseUrl}}/api/cases/{{caseId}}/orders","body":{"mode":"raw","raw":"{\"order_date\":\"2026-05-15\",\"order_title\":\"Test order\"}"}}},
+      {"name":"List orders","request":{"method":"GET","header":[{"key":"Authorization","value":"Bearer {{token}}"}],"url":"{{baseUrl}}/api/cases/{{caseId}}/orders"}}
+    ]},
+    {"name":"6. Fees and payments","item":[
+      {"name":"Set fee","request":{"method":"POST","header":[{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],"url":"{{baseUrl}}/api/cases/{{caseId}}/fees","body":{"mode":"raw","raw":"{\"agreed_amount\":\"10000\",\"description\":\"Retainer\"}"}}},
+      {"name":"Record payment","request":{"method":"POST","header":[{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],"url":"{{baseUrl}}/api/cases/{{caseId}}/payments","body":{"mode":"raw","raw":"{\"amount\":\"2500\",\"payment_date\":\"2026-05-16\",\"payment_method\":\"cash\"}"}}},
+      {"name":"Summary","request":{"method":"GET","header":[{"key":"Authorization","value":"Bearer {{token}}"}],"url":"{{baseUrl}}/api/cases/{{caseId}}/fees/summary"}}
+    ]},
+    {"name":"7. Digital diary","item":[
+      {"name":"Selected date","request":{"method":"GET","header":[{"key":"Authorization","value":"Bearer {{token}}"}],"url":"{{baseUrl}}/api/diary?date=2026-06-05"}},
+      {"name":"Today","request":{"method":"GET","header":[{"key":"Authorization","value":"Bearer {{token}}"}],"url":"{{baseUrl}}/api/diary/today"}},
+      {"name":"Range","request":{"method":"GET","header":[{"key":"Authorization","value":"Bearer {{token}}"}],"url":"{{baseUrl}}/api/diary/range?from=2026-05-01&to=2026-06-30"}},
+      {"name":"Upcoming","request":{"method":"GET","header":[{"key":"Authorization","value":"Bearer {{token}}"}],"url":"{{baseUrl}}/api/diary/upcoming"}}
+    ]},
+    {"name":"8. eCourts mock integration","item":[
+      {"name":"Preview mock CNR","request":{"method":"GET","header":[{"key":"Authorization","value":"Bearer {{token}}"}],"url":"{{baseUrl}}/api/ecourts/preview/ABCDEFGH12345678"}},
+      {"name":"Import mock CNR","request":{"method":"POST","header":[{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],"url":"{{baseUrl}}/api/ecourts/import","body":{"mode":"raw","raw":"{\"cnr\":\"ABCDEFGH12345678\"}"}}}
+    ]},
+    {"name":"9. Security and authorization","item":[
+      {"name":"Missing JWT","request":{"method":"GET","url":"{{baseUrl}}/api/clients"}},
+      {"name":"Invalid JWT","request":{"method":"GET","header":[{"key":"Authorization","value":"Bearer invalid"}],"url":"{{baseUrl}}/api/clients"}},
+      {"name":"Invalid input","request":{"method":"POST","header":[{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],"url":"{{baseUrl}}/api/clients","body":{"mode":"raw","raw":"{\"name\":\"\",\"phone\":\"1\"}"}}}
+    ]}
+  ]
+}

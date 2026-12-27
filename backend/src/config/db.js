@@ -1,21 +1,30 @@
-import pg from "pg";
+
 import "dotenv/config";
+import pg from "pg";
 
-const {Pool}=pg;
+const { Pool } = pg;
 
-const pool = new Pool({
+export const pool = new Pool({
     host: process.env.DB_HOST,
     port: Number(process.env.DB_PORT),
+    database: process.env.DB_NAME,
     user: process.env.DB_USER,
     password: process.env.DB_PASSWORD,
-    database: process.env.DB_NAME
-
+    max: 10,
+    connectionTimeoutMillis: 5000
 });
 
-async function connectDB(){
-    await pool.query("SELECT 1");
+export async function connectDB() {
+    const result = await pool.query(
+        "SELECT current_database();"
+    );
+
+    console.log(
+        "Connected database:",
+        result.rows[0].current_database
+    );
+
     console.log("PostgreSQL connected successfully");
 }
 
-
-export { pool, connectDB };
+export default pool;
