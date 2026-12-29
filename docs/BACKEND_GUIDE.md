@@ -16,19 +16,23 @@ Actual files:
 
 ## Transactions
 
-Hearings, orders and financial writes use `BEGIN`/`COMMIT`/`ROLLBACK` where both ownership and dependent writes are involved. Hearing creation updates the case's current stage/next hearing in the same transaction.
+Transactional repositories use `withTransaction(work)` from `config/db.js`; it owns `BEGIN`, `COMMIT`, `ROLLBACK`, and release. Early returns commit through the helper.
+
+Hearing creation/update with `next_hearing_date` inserts a scheduled hearing in the same transaction. Repeating the same date is conflict-safe. Correcting a next date leaves the old scheduled row.
 
 ## Diary
 
-The diary is derived from hearings, not stored redundantly. A completed hearing matching `next_hearing_date = selected date` appears on that date. Previous hearing date is the latest hearing date before the diary target.
+The diary is derived from hearings, not stored redundantly. It lists each hearing by its own `hearing_date`; cancelled hearings are excluded. Upcoming is `>=` Asia/Kolkata today and historical is `<=` today.
 
 ## eCourts
 
-There is no authorized live provider endpoint or credential in the project. [ecourts.provider.js](/Users/kunaldevatwal/nyay-sathi/backend/src/modules/ecourts/ecourts.provider.js) is a mock-labelled adapter. Live-provider behavior must not be described as verified until an authorized provider contract is implemented.
+There is no authorized live provider endpoint or credential in the project. [ecourts.provider.js](/Users/kunaldevatwal/nyay-sathi/backend/src/modules/ecourts/ecourts.provider.js) is a mock-labelled adapter. Mock preview/import/sync require `ECOURTS_MOCK=1`.
 
 ## Environment-specific databases
 
 `dotenv/config` loads variables in [db.js](/Users/kunaldevatwal/nyay-sathi/backend/src/config/db.js). A process environment variable already set before import takes precedence over a dotenv file in the normal dotenv behavior used here. Integration tests parse `.env`, set `DB_NAME=nyay_sathi_test`, and refuse to start unless `current_database()` is exactly `nyay_sathi_test`.
+
+`database/migrations/run.mjs` is the shared migration runner for development and test. Test migration loads `.env.test` and invokes the same `runMigrations()` function. Applied filenames are tracked in `schema_migrations`; an existing database with `lawyers` but no migration table has `001_initial.sql` marked applied instead of rerun.
 
 Use `.env.test.example` as a template. Never point the test harness at `nyay_sathi_learning` or production.
 
@@ -41,7 +45,7 @@ npm run test:integration
 npm test
 ```
 
-Unit tests do not load the application or development database. Integration tests use `nyay_sathi_test`, start Express on an ephemeral local port, and truncate only test tables.
+`npm test` runs all remaining unit, validator and integration tests. Integration tests use `nyay_sathi_test`, start Express on an ephemeral local port, and truncate only test tables.
 
 ## Seven-day learning plan
 

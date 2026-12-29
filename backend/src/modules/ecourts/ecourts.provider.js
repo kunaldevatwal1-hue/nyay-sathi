@@ -1,9 +1,12 @@
 // Clearly labelled mock adapter. No live eCourts endpoint or credentials are configured.
 export function isMockConfigured() {
-    return !process.env.ECOURTS_PROVIDER_URL;
+    return process.env.ECOURTS_MOCK === "1";
 }
 
 export async function fetchCaseByCnr(cnr, { signal } = {}) {
+    if (process.env.ECOURTS_MOCK !== "1") {
+        throw new Error("eCourts mock is disabled");
+    }
     if (process.env.ECOURTS_PROVIDER_URL) {
         throw new Error("Live eCourts provider adapter is not configured; endpoint contract required");
     }

@@ -31,6 +31,8 @@ All protected endpoints require `Authorization: Bearer <JWT>`.
 - `GET /api/cases/:caseId/hearings`
 - `GET /api/hearings/upcoming?from=&to=`
 
+`next_hearing_date` must be after `hearing_date`. A scheduled hearing row is inserted in the same transaction. Repeating the same next date does not duplicate it. Correcting a next date leaves the old scheduled row; the old row is not deleted.
+
 ## Orders
 
 - `POST /api/cases/:caseId/orders`
@@ -47,6 +49,8 @@ All protected endpoints require `Authorization: Bearer <JWT>`.
 - `GET /api/cases/:caseId/fees/summary`
 - `GET /api/clients/:clientId/fees/summary`
 
+One fee row is stored per case. Posting a fee again upserts that case's fee. Client summaries include cases linked through `cases.client_id` or `case_clients`, counting each case once.
+
 ## Diary
 
 - `GET /api/diary?date=YYYY-MM-DD&court=`
@@ -59,9 +63,11 @@ The diary is derived from `hearings`, `cases`, and `case_parties`; it is not sto
 
 ## eCourts
 
-No live provider is configured. Endpoints are mock-tested unless `ECOURTS_PROVIDER_URL` is implemented by an authorized provider adapter.
+No live provider is configured. Mock preview, import and sync require `ECOURTS_MOCK=1`.
 
 - `GET /api/ecourts/preview/:cnr`
 - `POST /api/ecourts/import` — `{cnr}`
 - `POST /api/ecourts/cases/:id/sync`
 - `GET /api/ecourts/cases/:id/sync-history`
+
+Client create/update accepts optional `notes`.

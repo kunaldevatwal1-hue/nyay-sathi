@@ -1,4 +1,5 @@
 import * as repo from "./case.repository.js";
+import { isValidDate } from "../../utils/date.js";
 
 function fail(next, statusCode, message) {
     next(Object.assign(new Error(message), { statusCode }));
@@ -12,6 +13,8 @@ export async function create(req, res, next) {
     try {
         const cnr = req.body?.cnr_number;
         if (cnr && !/^[A-Za-z0-9]{16}$/.test(cnr)) return fail(next, 400, "CNR must be 16 alphanumeric characters");
+        const dateFields = ["filing_date","registration_date","next_hearing_date","disposal_date"];
+        if (dateFields.some(field => req.body?.[field] !== undefined && req.body[field] !== null && !isValidDate(req.body[field]))) return fail(next,400,"Invalid date");
         const created = await repo.createCase(req.lawyer.id, req.body || {});
         if (!created) return fail(next, 400, "Primary client does not belong to authenticated lawyer");
         res.status(201).location(`/api/cases/${created.id}`).json(created);
@@ -57,6 +60,8 @@ export async function update(req, res, next) {
     if (req.body?.cnr_number && !/^[A-Za-z0-9]{16}$/.test(req.body.cnr_number)) {
         return fail(next, 400, "CNR must be 16 alphanumeric characters");
     }
+    const dateFields = ["filing_date","registration_date","next_hearing_date","disposal_date"];
+    if (dateFields.some(field => req.body?.[field] !== undefined && req.body[field] !== null && !isValidDate(req.body[field]))) return fail(next,400,"Invalid date");
     try {
         const updated = await repo.updateCase(req.lawyer.id, id, req.body || {});
         if (!updated) return fail(next, 404, "Case not found or client is not owned by lawyer");

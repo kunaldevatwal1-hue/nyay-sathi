@@ -41,7 +41,7 @@ function validateAndCleanPhone(phone) {
 
 function validateClientBody(body) {
     const errors = [];
-    const allowedFields = ["name", "phone", "village", "district", "address"];
+    const allowedFields = ["name", "phone", "village", "district", "address", "notes"];
 
     if (!isValidBody(body)) {
         return {
@@ -56,7 +56,7 @@ function validateClientBody(body) {
         }
     }
 
-    const { name, phone, village, district, address } = body;
+    const { name, phone, village, district, address, notes } = body;
 
     if (typeof name !== "string" || name.trim().length === 0) {
         errors.push("Must provide a name");
@@ -71,7 +71,8 @@ function validateClientBody(body) {
     const optionalFields = [
         "village",
         "district",
-        "address"
+        "address",
+        "notes"
     ];
 
     for (const field of optionalFields) {
@@ -96,7 +97,8 @@ function validateClientBody(body) {
         phone: phoneCheck.value,
         village: cleanOptionalString(village),
         district: cleanOptionalString(district),
-        address: cleanOptionalString(address)
+        address: cleanOptionalString(address),
+        notes: cleanOptionalString(notes)
     };
 
     return {
@@ -238,7 +240,8 @@ export function validateUpdateClient(body) {
         "phone",
         "village",
         "district",
-        "address"
+        "address",
+        "notes"
     ];
 
     // 1. Validate body structure
@@ -292,7 +295,8 @@ export function validateUpdateClient(body) {
     const optionalFields = [
         "village",
         "district",
-        "address"
+        "address",
+        "notes"
     ];
 
     for (const field of optionalFields) {

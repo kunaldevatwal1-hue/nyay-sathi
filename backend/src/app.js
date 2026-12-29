@@ -1,7 +1,6 @@
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
-import pool from "./config/db.js";
 import authRoutes from "./modules/auth/auth.routes.js";
 import clientRoutes from "./modules/clients/client.routes.js";
 import caseRoutes from "./modules/cases/case.routes.js";
@@ -18,15 +17,6 @@ app.use(cors());
 app.use(express.json({ limit: "100kb" }));
 
 app.get("/api/health", (req, res) => res.status(200).json({ status: "ok" }));
-
-app.get("/api/db-test", async (req, res, next) => {
-    try {
-        const result = await pool.query("SELECT NOW()");
-        res.status(200).json(result.rows[0]);
-    } catch (error) {
-        next(error);
-    }
-});
 
 app.use("/api/auth", authRoutes);
 app.use("/api/clients", clientRoutes);

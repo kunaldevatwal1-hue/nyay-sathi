@@ -1,11 +1,10 @@
-import pool from "../../config/db.js";
+import pool, { withTransaction } from "../../config/db.js";
 
 export async function importCase(lawyerId,data){
  if (!data || !/^[A-Za-z0-9]{16}$/.test(data.cnr_number || "")) {
    throw new Error("Invalid provider response: cnr_number is required");
  }
- const c=await pool.connect();
- try{await c.query("BEGIN");
+ return withTransaction(async c=>{
   let found=await c.query("SELECT * FROM cases WHERE lawyer_id=$1 AND cnr_number=$2",[lawyerId,data.cnr_number]);
   let caseRow=found.rows[0];
   if(!caseRow){
@@ -37,10 +36,15 @@ export async function importCase(lawyerId,data){
     [caseRow.id,o.order_date||null,o.order_title||null,o.order_type||null,o.order_summary||null,o.document_url||null,o.external_reference||null]);
   }
   await c.query("INSERT INTO case_sync_logs(case_id,sync_status,completed_at) VALUES($1,'succeeded',NOW())",[caseRow.id]);
-  await c.query("COMMIT");return caseRow;
- }catch(e){await c.query("ROLLBACK");throw e;}finally{c.release();}
+  return caseRow;
+ });
 }
 
 export async function history(lawyerId,caseId){
  const r=await pool.query(`SELECT l.* FROM case_sync_logs l JOIN cases c ON c.id=l.case_id WHERE c.lawyer_id=$1 AND l.case_id=$2 ORDER BY l.started_at DESC`,[lawyerId,caseId]);return r.rows;
+}
+
+export async function getImportedCnr(lawyerId,caseId) {
+ const r=await pool.query("SELECT cnr_number FROM cases WHERE id=$1 AND lawyer_id=$2",[caseId,lawyerId]);
+ return r.rows[0]?.cnr_number||null;
 }

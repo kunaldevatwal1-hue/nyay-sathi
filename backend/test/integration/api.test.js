@@ -17,8 +17,9 @@ if (process.env.DB_NAME !== "nyay_sathi_test") {
 }
 process.env.JWT_EXPIRES_IN = "1h";
 process.env.BCRYPT_ROUNDS = "4";
+process.env.ECOURTS_MOCK = "1";
 
-const [{ default: app }, { default: pool }, ecourtsModule] = await Promise.all([
+const [{ default: app }, { default: pool, withTransaction }, ecourtsModule] = await Promise.all([
     import("../../src/app.js"),
     import("../../src/config/db.js"),
     import("../../src/modules/ecourts/ecourts.repository.js")
@@ -54,6 +55,39 @@ test("Nyay Sathi integration workflow", async t => {
             server = app.listen(0, "127.0.0.1", resolve);
         });
         baseUrl = `http://127.0.0.1:${server.address().port}`;
+        assert.equal((await request("/api/db-test")).status, 401);
+        const migration = await pool.query("SELECT filename FROM schema_migrations WHERE filename='001_initial.sql'");
+        assert.equal(migration.rows[0].filename, "001_initial.sql");
+    });
+
+    await t.test("transaction helper commits, rolls back and releases", async () => {
+        await pool.query("DROP TABLE IF EXISTS transaction_helper_commit");
+        await pool.query("DROP TABLE IF EXISTS transaction_helper_rollback");
+        const commitResult = await withTransaction(async client => {
+            await client.query("CREATE TABLE transaction_helper_commit(value integer NOT NULL)");
+            await client.query("INSERT INTO transaction_helper_commit(value) VALUES(7)");
+            return 7;
+        });
+        assert.equal(commitResult, 7);
+        assert.equal((await pool.query("SELECT value FROM transaction_helper_commit")).rows[0].value, 7);
+
+        const earlyReturnResult = await withTransaction(async client => {
+            await client.query("CREATE TABLE transaction_helper_rollback(value integer NOT NULL)");
+            return null;
+        });
+        assert.equal(earlyReturnResult, null);
+        assert.equal((await pool.query("SELECT to_regclass('transaction_helper_rollback')::text regclass")).rows[0].regclass, "transaction_helper_rollback");
+
+        await assert.rejects(
+            withTransaction(async client => {
+                await client.query("INSERT INTO transaction_helper_rollback(value) VALUES(9)");
+                throw new Error("exact rollback error");
+            }),
+            error => error.message === "exact rollback error"
+        );
+        assert.equal((await pool.query("SELECT count(*)::int count FROM transaction_helper_rollback")).rows[0].count, 0);
+        await pool.query("DROP TABLE transaction_helper_commit");
+        await pool.query("DROP TABLE transaction_helper_rollback");
     });
 
     let lawyerA, lawyerB, tokenA, tokenB, clientA, clientB, caseA, hearingA, hearingB, orderA;
@@ -86,9 +120,13 @@ test("Nyay Sathi integration workflow", async t => {
     });
 
     await t.test("client CRUD and cross-lawyer isolation", async () => {
-        let response = await request("/api/clients", { method: "POST", token: tokenA, body: { name: "Asha Rao", phone: "9876500001", village: "Raipur" } });
+        let response = await request("/api/clients", { method: "POST", token: tokenA, body: { name: "Asha Rao", phone: "9876500001", village: "Raipur", notes: "Initial note" } });
         assert.equal(response.status, 201);
         clientA = response.body;
+        assert.equal(clientA.notes, "Initial note");
+        response = await request(`/api/clients/${clientA.id}`, { method: "PATCH", token: tokenA, body: { notes: "Updated note" } });
+        assert.equal(response.status, 200);
+        assert.equal(response.body.notes, "Updated note");
         response = await request("/api/clients", { method: "POST", token: tokenB, body: { name: "B Client", phone: "9876500002" } });
         assert.equal(response.status, 201);
         clientB = response.body;
@@ -134,6 +172,7 @@ test("Nyay Sathi integration workflow", async t => {
         let response = await request(`/api/cases/${caseA.id}/hearings`, { method: "POST", token: tokenA, body: { hearing_date: "2026-05-15", status: "scheduled", case_stage: "Arguments" } });
         assert.equal(response.status, 201);
         hearingA = response.body;
+        assert.equal(hearingA.hearing_date, "2026-05-15");
         assert.equal((await request("/api/diary?date=2026-05-15", { token: tokenA })).status, 200);
 
         response = await request(`/api/cases/${caseA.id}/hearings`, { method: "POST", token: tokenA, body: { hearing_date: "2026-05-15", status: "scheduled", case_stage: "Arguments" } });
@@ -141,10 +180,26 @@ test("Nyay Sathi integration workflow", async t => {
 
         response = await request(`/api/cases/${caseA.id}/hearings/${hearingA.id}`, { method: "PATCH", token: tokenA, body: { status: "completed", proceedings: "Arguments heard", next_hearing_date: "2026-06-05", case_stage: "Evidence" } });
         assert.equal(response.status, 200);
+        response = await request(`/api/cases/${caseA.id}/hearings/${hearingA.id}`, { method: "PATCH", token: tokenA, body: { next_hearing_date: "2026-06-05" } });
+        assert.equal(response.status, 200);
+        assert.equal((await pool.query("SELECT count(*)::int count FROM hearings WHERE case_id=$1 AND hearing_date=$2 AND status='scheduled'", [caseA.id, "2026-06-05"])).rows[0].count, 1);
+        assert.equal((await request(`/api/cases/${caseA.id}/hearings/${hearingA.id}`, { method: "PATCH", token: tokenA, body: { next_hearing_date: "2026-05-15" } })).status, 400);
         const diary = await request("/api/diary?date=2026-06-05", { token: tokenA });
         assert.equal(diary.status, 200);
         assert.equal(diary.body.some(row => row.case_id === caseA.id), true);
+        assert.equal(diary.body.filter(row => row.case_id === caseA.id).length, 1);
+        assert.equal(diary.body.find(row => row.case_id === caseA.id).hearing_date, "2026-06-05");
+        assert.equal((await request("/api/diary?date=2026-06-06", { token: tokenA })).body.length, 0);
         assert.equal((await request("/api/diary?date=2026-06-05", { token: tokenB })).body.length, 0);
+        response = await request(`/api/cases/${caseA.id}/hearings/${hearingA.id}`, { method: "PATCH", token: tokenA, body: { next_hearing_date: "2026-06-10" } });
+        assert.equal(response.status, 200);
+        assert.equal((await pool.query("SELECT count(*)::int count FROM hearings WHERE case_id=$1 AND hearing_date=$2 AND status='scheduled'", [caseA.id, "2026-06-05"])).rows[0].count, 1);
+        assert.equal((await pool.query("SELECT count(*)::int count FROM hearings WHERE case_id=$1 AND hearing_date=$2 AND status='scheduled'", [caseA.id, "2026-06-10"])).rows[0].count, 1);
+        assert.equal((await request(`/api/cases/${caseA.id}/hearings`, { method: "POST", token: tokenA, body: { hearing_date: "2026-07-01", status: "scheduled", next_hearing_date: "2026-07-15" } })).status, 201);
+        assert.equal((await pool.query("SELECT count(*)::int count FROM hearings WHERE case_id=$1 AND hearing_date=$2 AND status='scheduled'", [caseA.id, "2026-07-15"])).rows[0].count, 1);
+        assert.equal((await request(`/api/cases/${caseA.id}/hearings`, { method: "POST", token: tokenA, body: { hearing_date: "2026-06-06", status: "cancelled" } })).status, 201);
+        assert.equal((await request("/api/diary?date=2026-06-06", { token: tokenA })).body.length, 0);
+        assert.equal((await request(`/api/cases/${caseA.id}/hearings`, { method: "POST", token: tokenA, body: { hearing_date: "2026-02-30", status: "scheduled" } })).status, 400);
     });
 
     await t.test("orders, fees and payments", async () => {
@@ -155,16 +210,32 @@ test("Nyay Sathi integration workflow", async t => {
 
         response = await request(`/api/cases/${caseA.id}/fees`, { method: "POST", token: tokenA, body: { agreed_amount: "10000", description: "Retainer" } });
         assert.equal(response.status, 201);
+        response = await request(`/api/cases/${caseA.id}/fees`, { method: "POST", token: tokenA, body: { agreed_amount: "12000", description: "Updated retainer" } });
+        assert.equal(response.status, 201);
+        assert.equal(response.body.agreed_amount, "12000.00");
+        assert.equal((await pool.query("SELECT count(*)::int count FROM case_fees WHERE case_id=$1", [caseA.id])).rows[0].count, 1);
         assert.equal((await request(`/api/cases/${caseA.id}/payments`, { method: "POST", token: tokenA, body: { amount: "-1", payment_date: "2026-05-16" } })).status, 400);
+        assert.equal((await request(`/api/cases/${caseA.id}/payments`, { method: "POST", token: tokenA, body: { amount: "abc", payment_date: "2026-05-16" } })).status, 400);
         assert.equal((await request(`/api/cases/${caseA.id}/payments`, { method: "POST", token: tokenA, body: { amount: "2500", payment_date: "2026-05-16" } })).status, 201);
         const summary = await request(`/api/cases/${caseA.id}/fees/summary`, { token: tokenA });
         assert.equal(summary.status, 200);
         assert.equal(Number(summary.body.total_paid), 2500);
-        assert.equal(Number(summary.body.outstanding), 7500);
+        assert.equal(Number(summary.body.outstanding), 9500);
+        const primaryCase = await request("/api/cases", { method: "POST", token: tokenA, body: { case_number: "PRIMARY-LINK", client_id: clientA.id } });
+        assert.equal(primaryCase.status, 201);
+        assert.equal((await request(`/api/cases/${primaryCase.body.id}/fees`, { method: "POST", token: tokenA, body: { agreed_amount: "300" } })).status, 201);
+        assert.equal((await request(`/api/cases/${primaryCase.body.id}/payments`, { method: "POST", token: tokenA, body: { amount: "100", payment_date: "2026-05-17" } })).status, 201);
+        const clientSummary = await request(`/api/clients/${clientA.id}/fees/summary`, { token: tokenA });
+        assert.equal(clientSummary.status, 200);
+        assert.equal(clientSummary.body.total_fees, "12300.00");
+        assert.equal(clientSummary.body.total_paid, "2600.00");
     });
 
     await t.test("eCourts mock preview, import and idempotency", async () => {
         const cnr = "ZZZZZZZZ12345678";
+        delete process.env.ECOURTS_MOCK;
+        assert.equal((await request(`/api/ecourts/preview/${cnr}`, { token: tokenA })).status, 403);
+        process.env.ECOURTS_MOCK = "1";
         assert.equal((await request(`/api/ecourts/preview/${cnr}`, { token: tokenA })).status, 200);
         let response = await request("/api/ecourts/import", { method: "POST", token: tokenA, body: { cnr } });
         assert.equal(response.status, 200);

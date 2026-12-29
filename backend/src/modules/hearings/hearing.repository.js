@@ -1,4 +1,4 @@
-import pool from "../../config/db.js";
+import pool, { withTransaction } from "../../config/db.js";
 
 async function ownedCase(client, lawyerId, caseId) {
     const result = await client.query(
@@ -9,9 +9,7 @@ async function ownedCase(client, lawyerId, caseId) {
 }
 
 export async function createHearing(lawyerId, caseId, data) {
-    const client = await pool.connect();
-    try {
-        await client.query("BEGIN");
+    return withTransaction(async client => {
         if (!(await ownedCase(client, lawyerId, caseId))) return null;
         const fields = ["case_id","hearing_date","case_stage","purpose","proceedings","next_hearing_date","lawyer_notes","source","external_reference","status"];
         const columns = ["case_id"];
@@ -25,6 +23,19 @@ export async function createHearing(lawyerId, caseId, data) {
             values
         );
         if (data.next_hearing_date) {
+            if (data.next_hearing_date <= result.rows[0].hearing_date) {
+                const error = new Error("next_hearing_date must be after hearing_date");
+                error.statusCode = 400;
+                throw error;
+            }
+            await client.query(
+                `INSERT INTO hearings(case_id,hearing_date,status,source)
+                 VALUES($1,$2,'scheduled','manual')
+                 ON CONFLICT (case_id,hearing_date) WHERE status='scheduled' DO NOTHING`,
+                [caseId, data.next_hearing_date]
+            );
+        }
+        if (data.next_hearing_date) {
             await client.query(
                 "UPDATE cases SET next_hearing_date=$1, current_stage=COALESCE($2,current_stage), updated_at=NOW() WHERE id=$3",
                 [data.next_hearing_date, data.case_stage || null, caseId]
@@ -35,24 +46,27 @@ export async function createHearing(lawyerId, caseId, data) {
                 [data.case_stage || null, caseId]
             );
         }
-        await client.query("COMMIT");
         return result.rows[0];
-    } catch (error) {
-        await client.query("ROLLBACK");
-        throw error;
-    } finally {
-        client.release();
-    }
+    });
 }
 
 export async function updateHearing(lawyerId, caseId, hearingId, data) {
-    const client = await pool.connect();
-    try {
-        await client.query("BEGIN");
+    return withTransaction(async client => {
         if (!(await ownedCase(client, lawyerId, caseId))) return null;
         const allowed = ["hearing_date","case_stage","purpose","proceedings","next_hearing_date","lawyer_notes","status","external_reference"];
         const fields = Object.keys(data).filter(key => allowed.includes(key));
         if (!fields.length) return null;
+        const existing = await client.query(
+            "SELECT hearing_date FROM hearings WHERE id=$1 AND case_id=$2",
+            [hearingId, caseId]
+        );
+        if (!existing.rows[0]) return null;
+        const effectiveHearingDate = data.hearing_date ?? existing.rows[0].hearing_date;
+        if (data.next_hearing_date && data.next_hearing_date <= effectiveHearingDate) {
+            const error = new Error("next_hearing_date must be after hearing_date");
+            error.statusCode = 400;
+            throw error;
+        }
         const set = fields.map((field,i) => `${field}=$${i+1}`).join(",");
         const values = fields.map(field => data[field]);
         const result = await client.query(
@@ -62,18 +76,20 @@ export async function updateHearing(lawyerId, caseId, hearingId, data) {
         );
         if (result.rows[0] && data.next_hearing_date) {
             await client.query(
+                `INSERT INTO hearings(case_id,hearing_date,status,source)
+                 VALUES($1,$2,'scheduled','manual')
+                 ON CONFLICT (case_id,hearing_date) WHERE status='scheduled' DO NOTHING`,
+                [caseId, data.next_hearing_date]
+            );
+        }
+        if (result.rows[0] && data.next_hearing_date) {
+            await client.query(
                 "UPDATE cases SET next_hearing_date=$1,current_stage=COALESCE($2,current_stage),updated_at=NOW() WHERE id=$3",
                 [data.next_hearing_date, data.case_stage || null, caseId]
             );
         }
-        await client.query("COMMIT");
         return result.rows[0] || null;
-    } catch (error) {
-        await client.query("ROLLBACK");
-        throw error;
-    } finally {
-        client.release();
-    }
+    });
 }
 
 export async function history(lawyerId, caseId) {

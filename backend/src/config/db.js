@@ -3,6 +3,7 @@ import "dotenv/config";
 import pg from "pg";
 
 const { Pool } = pg;
+pg.types.setTypeParser(1082, value => value);
 
 export const pool = new Pool({
     host: process.env.DB_HOST,
@@ -25,6 +26,21 @@ export async function connectDB() {
     );
 
     console.log("PostgreSQL connected successfully");
+}
+
+export async function withTransaction(work) {
+    const client = await pool.connect();
+    try {
+        await client.query("BEGIN");
+        const result = await work(client);
+        await client.query("COMMIT");
+        return result;
+    } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+    } finally {
+        client.release();
+    }
 }
 
 export default pool;

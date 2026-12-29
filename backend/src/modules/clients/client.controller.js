@@ -1,4 +1,3 @@
-import pool from "../../config/db.js";
 import * as service from "./client.service.js";
 import { validateCreateClient, validateUpdateClient, validateListQuery, parsePositiveId } from "./client.validator.js";
 
@@ -63,31 +62,4 @@ export async function remove(req, res, next) {
     } catch (caught) {
         next(caught);
     }
-}
-
-// Compatibility exports for the earlier controller test assignment.
-export async function postClients(req, res) {
-    const { name, phone, village, address } = req.body || {};
-    if (typeof name !== "string" || !name.trim()) return res.status(400).json({ error: "Name is required" });
-    if (typeof phone !== "string" || !/^\d{10}$/.test(phone.trim())) return res.status(400).json({ error: "Invalid phone" });
-    const values = [name.trim(), phone.trim(), village || null, address || null];
-    const result = await pool.query(
-        "INSERT INTO clients (name, phone, village, address) VALUES ($1,$2,$3,$4) RETURNING *",
-        values
-    );
-    res.status(201).json({ clients: result.rows[0] });
-}
-
-export async function getClientsbyId(req, res) {
-    const result = await pool.query("SELECT * FROM clients WHERE id = $1", [req.params.id]);
-    res.status(200).json(result.rows[0]);
-}
-
-export async function updateClient(req, res) {
-    const result = await pool.query(
-        "UPDATE clients SET name = $1 WHERE id = $2 RETURNING *",
-        [req.body.name, req.params.id]
-    );
-    if (!result.rows[0]) return res.status(404).json({ error: "Client not found" });
-    res.status(200).json({ client: result.rows[0] });
 }

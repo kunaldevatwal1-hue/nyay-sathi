@@ -1,4 +1,4 @@
-import pool from "../../config/db.js";
+import pool, { withTransaction } from "../../config/db.js";
 
 export async function createCase(lawyerId, data) {
     if (data.client_id) {
@@ -89,9 +89,7 @@ export async function deleteCase(lawyerId, id) {
 }
 
 export async function addCaseClient(lawyerId, caseId, clientId) {
-    const client = await pool.connect();
-    try {
-        await client.query("BEGIN");
+    return withTransaction(async client => {
         const owned = await client.query(
             `SELECT ca.id FROM cases ca
              JOIN clients cl ON cl.id=$2 AND cl.lawyer_id=$1
@@ -104,14 +102,8 @@ export async function addCaseClient(lawyerId, caseId, clientId) {
              ON CONFLICT DO NOTHING RETURNING *`,
             [caseId, clientId]
         );
-        await client.query("COMMIT");
         return result.rows[0] || { case_id: caseId, client_id: clientId };
-    } catch (error) {
-        await client.query("ROLLBACK");
-        throw error;
-    } finally {
-        client.release();
-    }
+    });
 }
 
 export async function listCaseClients(lawyerId, caseId) {
@@ -126,9 +118,7 @@ export async function listCaseClients(lawyerId, caseId) {
 }
 
 export async function addCaseParty(lawyerId, caseId, data) {
-    const client = await pool.connect();
-    try {
-        await client.query("BEGIN");
+    return withTransaction(async client => {
         const owned = await client.query(
             "SELECT id FROM cases WHERE id=$1 AND lawyer_id=$2",
             [caseId, lawyerId]
@@ -146,14 +136,8 @@ export async function addCaseParty(lawyerId, caseId, data) {
              VALUES($1,$2,$3,$4,$5,$6) RETURNING *`,
             [caseId, data.client_id || null, data.party_name, data.party_type, data.advocate_name || null, data.address || null]
         );
-        await client.query("COMMIT");
         return result.rows[0];
-    } catch (error) {
-        await client.query("ROLLBACK");
-        throw error;
-    } finally {
-        client.release();
-    }
+    });
 }
 
 export async function listCaseParties(lawyerId, caseId) {
